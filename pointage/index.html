@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pointage — Suivi</title>
+<meta name="description" content="Pointage des présences sans copier-coller : la séance en cours se charge automatiquement.">
+<meta name="theme-color" content="#22104A">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pointage">
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;height:100%}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Naskh Arabic",Tahoma,sans-serif;
+       background:#22104A;color:#F6F1FF;display:flex;align-items:center;justify-content:center;padding:20px}
+  .card{max-width:560px;width:100%;background:#3A1D7A;border:1px solid #5B3FA8;border-radius:18px;
+        padding:28px 26px;box-shadow:0 18px 50px rgba(0,0,0,.45)}
+  .logo{width:84px;height:84px;border-radius:20px;display:block;margin:0 auto 14px}
+  h1{font-size:22px;text-align:center;margin:4px 0 8px}
+  p{color:#C9B8F5;line-height:1.55;font-size:15px}
+  label{display:block;font-weight:600;margin:18px 0 6px;font-size:14px}
+  input[type=url],input[type=text]{width:100%;padding:12px 14px;border-radius:10px;border:1px solid #5B3FA8;
+    background:#22104A;color:#F6F1FF;font-size:15px}
+  input:focus{outline:2px solid #A78BFA;border-color:#A78BFA}
+  button.primary{width:100%;margin-top:16px;padding:13px 16px;border:0;border-radius:10px;
+    background:#7C3AED;color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+  button.primary:hover{background:#8B5CF6}
+  button.ghost{margin-top:10px;padding:10px 14px;border-radius:10px;border:1px solid #5B3FA8;
+    background:transparent;color:#C9B8F5;font-size:14px;cursor:pointer;width:100%}
+  button.ghost:hover{background:#22104A}
+  .warn{margin-top:14px;padding:10px 12px;border-radius:10px;background:#3A2A00;color:#FDE68A;font-size:14px;line-height:1.5}
+  .err{display:none;margin-top:12px;padding:10px 12px;border-radius:10px;background:#451A1A;color:#FECDC2;font-size:14px}
+  #liveStatus{margin-top:16px;padding:14px;border-radius:12px;background:#22104A;border:1px solid #5B3FA8;
+    font-size:15px;line-height:1.55;color:#F6F1FF}
+  #liveStatus .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#F59E0B;margin-right:8px;vertical-align:middle}
+  #liveStatus .dot.on{background:#34D399}
+  details{margin-top:18px;color:#C9B8F5;font-size:14px;line-height:1.6}
+  summary{cursor:pointer;color:#F6F1FF;font-weight:600}
+  code{background:#22104A;padding:1px 6px;border-radius:6px;color:#C4B8FD}
+  .hint{font-size:13px;color:#A78BFA}
+  #frameWrap{display:none;position:fixed;inset:0;background:#fff}
+  #frameWrap iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+  #loading{position:absolute;inset:auto auto 18px 50%;transform:translateX(-50%);
+    background:rgba(34,16,74,.92);color:#F6F1FF;padding:10px 18px;border-radius:999px;font-size:14px;z-index:3}
+  #tools{position:fixed;right:12px;bottom:12px;z-index:5;display:none;gap:8px}
+  #tools button{padding:9px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.35);
+    background:rgba(34,16,74,.88);color:#fff;font-size:13px;cursor:pointer}
+  #tools button:hover{background:rgba(76,29,149,.95)}
+  .hide{display:none!important}
+</style>
+</head>
+<body>
+
+<main class="card" id="setup">
+  <img class="logo" src="icons/icon-192.png" alt="Pointage">
+  <h1>Pointage des présences</h1>
+
+  <!-- Mode automatique : code + adresse mémorisés une fois, séance détectée seule -->
+  <div id="autoBox" class="hide">
+    <p>Chaque séance, lorsque l'enseignant ouvre le QR dans Suivi, la page de pointage
+       se charge <strong>toute seule</strong> ici — aucun lien à copier-coller.</p>
+    <div id="liveStatus" role="status"><span class="dot"></span><span id="liveTxt">Recherche de la séance en cours…</span></div>
+    <button class="ghost" id="reconfigBtn" type="button">Changer le code ou l'adresse Pointage</button>
+  </div>
+
+  <!-- Configuration unique (une fois par semestre) -->
+  <div id="configBox">
+    <p>Configuration unique (une fois) : l'adresse de l'application Pointage de votre
+       enseignant et le <strong>code de la salle</strong>, affiché sous le QR dans Suivi.
+       Ensuite, cette page installée détectera chaque séance automatiquement.</p>
+    <label for="baseInput">Adresse Pointage de l'enseignant (se termine par /exec)</label>
+    <input type="url" id="baseInput" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" spellcheck="false">
+    <label for="codeInput">Code de la salle (affiché sous le QR dans Suivi)</label>
+    <input type="text" id="codeInput" placeholder="Ex. K7M2PX" autocomplete="off" spellcheck="false" style="text-transform:uppercase">
+    <p class="hint">Ces réglages restent enregistrés uniquement dans ce navigateur, sur votre PC.</p>
+    <button class="primary" id="saveConfigBtn" type="button">Enregistrer et attendre la séance</button>
+    <div class="err" id="errBox" role="alert"></div>
+  </div>
+
+  <!-- Repli : coller un lien ponctuel -->
+  <details id="pasteDetails">
+    <summary>Coller un lien ponctuel (repli, si le code ne fonctionne pas)</summary>
+    <p>Collez le lien complet du QR du cours (bouton « Copier le lien » dans Suivi) —
+       il expire en ~20 secondes (sécurité anti-triche).</p>
+    <label for="urlInput">Lien de pointage complet (?s=…&amp;t=…)</label>
+    <input type="url" id="urlInput" placeholder="https://script.google.com/macros/s/…/exec?s=…&amp;t=…" autocomplete="off" spellcheck="false">
+    <button class="primary" id="pasteBtn" type="button">Pointer ma présence avec ce lien</button>
+  </details>
+
+  <details>
+    <summary>Avec un téléphone : scanner le QR (le plus simple)</summary>
+    <p>Scannez simplement le QR projeté avec votre téléphone : le lien s'ouvre directement,
+       aucune installation ni configuration nécessaire.</p>
+  </details>
+  <div class="warn">🔒 Le jeton de présence est généré par le serveur au moment précis où la séance
+    est détectée, puis la page de pointage normale s'applique (recherche du nom, anti-doublon).
+    Le code de la salle ne fonctionne que pendant que l'enseignant affiche le QR.</div>
+</main>
+
+<div id="frameWrap" aria-label="Page de pointage">
+  <div id="loading">Chargement de la page de pointage…</div>
+  <iframe id="appFrame" title="Pointage des présences" allowfullscreen
+          allow="clipboard-read clipboard-write"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads allow-top-navigation-by-user-activation"></iframe>
+</div>
+<div id="tools">
+  <button type="button" id="fullBtn">Ouvrir en pleine page</button>
+  <button type="button" id="changeBtn">Retour</button>
+</div>
+
+<script>
+(function(){
+  var CODE_KEY = 'pointage_code_v1';
+  var BASE_KEY = 'pointage_base_v1';
+  var CB = '__pointageLiveCb';
+  var setup = document.getElementById('setup');
+  var autoBox = document.getElementById('autoBox');
+  var configBox = document.getElementById('configBox');
+  var liveTxt = document.getElementById('liveTxt');
+  var liveDot = document.querySelector('#liveStatus .dot');
+  var errBox = document.getElementById('errBox');
+  var wrap = document.getElementById('frameWrap');
+  var frame = document.getElementById('appFrame');
+  var loading = document.getElementById('loading');
+  var tools = document.getElementById('tools');
+  var baseInput = document.getElementById('baseInput');
+  var codeInput = document.getElementById('codeInput');
+  var pasteInput = document.getElementById('urlInput');
+  var current = '';
+  var codeSalle = '', basePointage = '';
+  var autoActif = false, pollTimer = null, scriptEl = null, cbTimeout = null;
+
+  function store(k, v){ try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch(e){} }
+  function read(k){ try { return localStorage.getItem(k) || ''; } catch(e){ return ''; } }
+  function erreur(msg){ errBox.textContent = msg; errBox.style.display = 'block'; }
+
+  function valideBase(u){
+    u = String(u || '').trim();
+    if (!u) return {ok:false, msg:"Veuillez indiquer l'adresse Pointage de l'enseignant (elle se termine par /exec)."};
+    var p;
+    try { p = new URL(u); } catch(e){ return {ok:false, msg:"Adresse invalide : copiez l'adresse /exec du projet Pointage de votre enseignant."}; }
+    if (p.protocol !== 'https:' || p.hostname !== 'script.google.com' || !/\/(exec|dev)$/.test(p.pathname)) {
+      return {ok:false, msg:"L'adresse doit être une URL Apps Script en https://script.google.com/…/exec — vérifiez la copie."};
+    }
+    return {ok:true, base:p.origin + p.pathname};
+  }
+  function valideCode(c){
+    c = String(c || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (c.length < 4 || c.length > 12) return {ok:false, msg:"Code de salle invalide : 4 à 12 caractères, affiché sous le QR dans Suivi (ex. K7M2PX)."};
+    return {ok:true, code:c};
+  }
+  function valideLienComplet(u){
+    u = String(u || '').trim();
+    if (!u) return {ok:false, msg:"Veuillez coller le lien complet du QR du cours."};
+    var p;
+    try { p = new URL(u); } catch(e){ return {ok:false, msg:"Lien invalide : bouton « Copier le lien » dans Suivi."}; }
+    if (p.protocol !== 'https:' || p.hostname !== 'script.google.com' || !/\/(exec|dev)$/.test(p.pathname)) {
+      return {ok:false, msg:"Le lien doit ressembler à https://script.google.com/macros/s/…/exec?s=…&t=…"};
+    }
+    if (!(p.searchParams.get('s') || p.searchParams.get('a'))) return {ok:false, msg:"Il manque la séance (?s=…) : collez le lien COMPLET du QR."};
+    if (!p.searchParams.get('t')) return {ok:false, msg:"Il manque le jeton (?t=…) : collez le lien complet et récent."};
+    return {ok:true, url:p.href, base:p.origin + p.pathname};
+  }
+
+  function ouvrir(url){
+    current = url;
+    autoActif = false;
+    if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+    setup.classList.add('hide');
+    wrap.style.display = 'block';
+    tools.style.display = 'flex';
+    loading.classList.remove('hide');
+    frame.src = url;
+  }
+  frame.addEventListener('load', function(){
+    setTimeout(function(){ loading.classList.add('hide'); }, 600);
+  });
+
+  function setLive(texte, enCours){
+    liveTxt.textContent = texte;
+    if (liveDot) liveDot.className = 'dot' + (enCours ? ' on' : '');
+  }
+
+  // Interrogation JSONP du projet Pointage (?fmt=live) — aucun collage requis.
+  function interrogerLive(done){
+    var fini = false;
+    function terminer(data){
+      if (fini) return; fini = true;
+      if (cbTimeout) { clearTimeout(cbTimeout); cbTimeout = null; }
+      if (scriptEl && scriptEl.parentNode) scriptEl.parentNode.removeChild(scriptEl);
+      scriptEl = null;
+      done(data || null);
+    }
+    window[CB] = function(data){ terminer(data); };
+    scriptEl = document.createElement('script');
+    scriptEl.src = basePointage + '?fmt=live&code=' + encodeURIComponent(codeSalle) + '&callback=' + CB + '&_=' + Date.now();
+    scriptEl.onerror = function(){ terminer(null); };
+    (document.head || document.documentElement).appendChild(scriptEl);
+    cbTimeout = setTimeout(function(){ terminer(null); }, 7000);
+  }
+
+  function pollLive(){
+    if (!autoActif) return;
+    interrogerLive(function(data){
+      if (!autoActif) return;
+      var params = new URLSearchParams(location.search);
+      var lang = params.get('l') || 'fr';
+      if (data && data.live && data.sid && data.t) {
+        setLive('Séance en cours détectée — ouverture…', true);
+        ouvrir(basePointage + '?s=' + encodeURIComponent(data.sid) + '&t=' + encodeURIComponent(data.t) + '&l=' + encodeURIComponent(lang));
+        return;
+      }
+      if (data === null) setLive('Serveur injoignable pour le moment, nouvel essai automatique… (code ' + codeSalle + ')', false);
+      else setLive('Aucune séance en cours pour le code ' + codeSalle + '. Quand l\'enseignant ouvrira le QR dans Suivi, cette page se chargera toute seule.', false);
+      pollTimer = setTimeout(pollLive, 3000);
+    });
+  }
+
+  function demarrerAuto(){
+    autoActif = true;
+    autoBox.classList.remove('hide');
+    configBox.classList.add('hide');
+    setLive('Recherche de la séance en cours… (code ' + codeSalle + ')', false);
+    pollLive();
+  }
+  function montrerConfig(){
+    autoActif = false;
+    if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+    autoBox.classList.add('hide');
+    configBox.classList.remove('hide');
+    baseInput.value = basePointage || '';
+    codeInput.value = codeSalle || '';
+  }
+
+  document.getElementById('saveConfigBtn').addEventListener('click', function(){
+    errBox.style.display = 'none';
+    var vb = valideBase(baseInput.value);
+    if (!vb.ok) { erreur(vb.msg); baseInput.focus(); return; }
+    var vc = valideCode(codeInput.value);
+    if (!vc.ok) { erreur(vc.msg); codeInput.focus(); return; }
+    basePointage = vb.base; codeSalle = vc.code;
+    store(BASE_KEY, basePointage); store(CODE_KEY, codeSalle);
+    demarrerAuto();
+  });
+  document.getElementById('reconfigBtn').addEventListener('click', montrerConfig);
+
+  document.getElementById('pasteBtn').addEventListener('click', function(){
+    errBox.style.display = 'none';
+    var v = valideLienComplet(pasteInput.value);
+    if (!v.ok) { erreur(v.msg); pasteInput.focus(); return; }
+    store(BASE_KEY, v.base);
+    ouvrir(v.url);
+  });
+
+  document.getElementById('fullBtn').addEventListener('click', function(){
+    if (current) window.open(current, '_blank');
+  });
+  document.getElementById('changeBtn').addEventListener('click', function(){
+    wrap.style.display = 'none';
+    tools.style.display = 'none';
+    frame.removeAttribute('src');
+    current = '';
+    setup.classList.remove('hide');
+    if (codeSalle && basePointage) demarrerAuto(); else montrerConfig();
+  });
+
+  // --- Démarrage : lien direct ?u=, paramètres ?code=&base=, sinon mémoire locale.
+  var params = new URLSearchParams(location.search);
+  basePointage = read(BASE_KEY);
+  codeSalle = read(CODE_KEY);
+
+  var fromParam = params.get('u') || '';
+  if (fromParam && params.get('t') && fromParam.indexOf('t=') < 0) {
+    fromParam += (fromParam.indexOf('?') > -1 ? '&' : '?') + 't=' + params.get('t');
+  }
+  if (fromParam && params.get('s') && fromParam.indexOf('s=') < 0) {
+    fromParam += (fromParam.indexOf('?') > -1 ? '&' : '?') + 's=' + params.get('s');
+  }
+  if (fromParam && params.get('l') && fromParam.indexOf('l=') < 0) {
+    fromParam += (fromParam.indexOf('?') > -1 ? '&' : '?') + 'l=' + params.get('l');
+  }
+
+  var pCode = valideCode(params.get('code') || '');
+  if (pCode.ok) { codeSalle = pCode.code; store(CODE_KEY, codeSalle); }
+  var pBase = valideBase(params.get('base') || '');
+  if (pBase.ok) { basePointage = pBase.base; store(BASE_KEY, basePointage); }
+
+  if (fromParam) {
+    var v3 = valideLienComplet(fromParam);
+    if (v3.ok) { store(BASE_KEY, v3.base); basePointage = v3.base; ouvrir(v3.url); }
+    else { pasteInput.value = fromParam; erreur(v3.msg); document.getElementById('pasteDetails').open = true; }
+  } else if (codeSalle && basePointage) {
+    demarrerAuto();
+  } else {
+    baseInput.value = basePointage || '';
+    codeInput.value = codeSalle || '';
+  }
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function(){
+      navigator.serviceWorker.register('sw.js').catch(function(){ /* repli : raccourci navigateur */ });
+    });
+  }
+})();
+</script>
+</body>
+</html>
