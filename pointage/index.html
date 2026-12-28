@@ -64,18 +64,16 @@
     <p>Chaque séance, lorsque l'enseignant ouvre le QR dans Suivi, la page de pointage
        se charge <strong>toute seule</strong> ici — aucun lien à copier-coller.</p>
     <div id="liveStatus" role="status"><span class="dot"></span><span id="liveTxt">Recherche de la séance en cours…</span></div>
-    <button class="ghost" id="reconfigBtn" type="button">Changer le code ou l'adresse Pointage</button>
+    <button class="ghost" id="reconfigBtn" type="button">Changer l'adresse Pointage</button>
   </div>
 
   <!-- Configuration unique (une fois par semestre) -->
   <div id="configBox">
     <p>Configuration unique (une fois) : l'adresse de l'application Pointage de votre
-       enseignant et le <strong>code de la salle</strong>, affiché sous le QR dans Suivi.
-       Ensuite, cette page installée détectera chaque séance automatiquement.</p>
+       enseignant (sur son PC : la vôtre). Ensuite, cette page installée détectera
+       chaque séance automatiquement — aucun code à saisir.</p>
     <label for="baseInput">Adresse Pointage de l'enseignant (se termine par /exec)</label>
     <input type="url" id="baseInput" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" spellcheck="false">
-    <label for="codeInput">Code de la salle (affiché sous le QR dans Suivi)</label>
-    <input type="text" id="codeInput" placeholder="Ex. K7M2PX" autocomplete="off" spellcheck="false" style="text-transform:uppercase">
     <p class="hint">Ces réglages restent enregistrés uniquement dans ce navigateur, sur votre PC.</p>
     <button class="primary" id="saveConfigBtn" type="button">Enregistrer et attendre la séance</button>
     <div class="err" id="errBox" role="alert"></div>
@@ -83,7 +81,7 @@
 
   <!-- Repli : coller un lien ponctuel -->
   <details id="pasteDetails">
-    <summary>Coller un lien ponctuel (repli, si le code ne fonctionne pas)</summary>
+    <summary>Coller un lien ponctuel (repli)</summary>
     <p>Collez le lien complet du QR du cours (bouton « Copier le lien » dans Suivi) —
        il expire en ~20 secondes (sécurité anti-triche).</p>
     <label for="urlInput">Lien de pointage complet (?s=…&amp;t=…)</label>
@@ -98,7 +96,7 @@
   </details>
   <div class="warn">🔒 Le jeton de présence est généré par le serveur au moment précis où la séance
     est détectée, puis la page de pointage normale s'applique (recherche du nom, anti-doublon).
-    Le code de la salle ne fonctionne que pendant que l'enseignant affiche le QR.</div>
+    La détection ne fonctionne que pendant que l'enseignant affiche le QR dans Suivi.</div>
 </main>
 
 <div id="frameWrap" aria-label="Page de pointage">
@@ -114,7 +112,6 @@
 
 <script>
 (function(){
-  var CODE_KEY = 'pointage_code_v1';
   var BASE_KEY = 'pointage_base_v1';
   var CB = '__pointageLiveCb';
   var setup = document.getElementById('setup');
@@ -128,10 +125,9 @@
   var loading = document.getElementById('loading');
   var tools = document.getElementById('tools');
   var baseInput = document.getElementById('baseInput');
-  var codeInput = document.getElementById('codeInput');
   var pasteInput = document.getElementById('urlInput');
   var current = '';
-  var codeSalle = '', basePointage = '';
+  var basePointage = '';
   var autoActif = false, pollTimer = null, scriptEl = null, cbTimeout = null;
 
   function store(k, v){ try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch(e){} }
@@ -147,11 +143,6 @@
       return {ok:false, msg:"L'adresse doit être une URL Apps Script en https://script.google.com/…/exec — vérifiez la copie."};
     }
     return {ok:true, base:p.origin + p.pathname};
-  }
-  function valideCode(c){
-    c = String(c || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (c.length < 4 || c.length > 12) return {ok:false, msg:"Code de salle invalide : 4 à 12 caractères, affiché sous le QR dans Suivi (ex. K7M2PX)."};
-    return {ok:true, code:c};
   }
   function valideLienComplet(u){
     u = String(u || '').trim();
@@ -197,7 +188,7 @@
     }
     window[CB] = function(data){ terminer(data); };
     scriptEl = document.createElement('script');
-    scriptEl.src = basePointage + '?fmt=live&code=' + encodeURIComponent(codeSalle) + '&callback=' + CB + '&_=' + Date.now();
+    scriptEl.src = basePointage + '?fmt=live&callback=' + CB + '&_=' + Date.now();
     scriptEl.onerror = function(){ terminer(null); };
     (document.head || document.documentElement).appendChild(scriptEl);
     cbTimeout = setTimeout(function(){ terminer(null); }, 7000);
@@ -214,8 +205,8 @@
         ouvrir(basePointage + '?s=' + encodeURIComponent(data.sid) + '&t=' + encodeURIComponent(data.t) + '&l=' + encodeURIComponent(lang));
         return;
       }
-      if (data === null) setLive('Serveur injoignable pour le moment, nouvel essai automatique… (code ' + codeSalle + ')', false);
-      else setLive('Aucune séance en cours pour le code ' + codeSalle + '. Quand l\'enseignant ouvrira le QR dans Suivi, cette page se chargera toute seule.', false);
+      if (data === null) setLive('Serveur injoignable pour le moment, nouvel essai automatique…', false);
+      else setLive('Aucune séance en cours. Quand l\'enseignant ouvrira le QR dans Suivi, cette page se chargera toute seule.', false);
       pollTimer = setTimeout(pollLive, 3000);
     });
   }
@@ -224,7 +215,7 @@
     autoActif = true;
     autoBox.classList.remove('hide');
     configBox.classList.add('hide');
-    setLive('Recherche de la séance en cours… (code ' + codeSalle + ')', false);
+    setLive('Recherche de la séance en cours…', false);
     pollLive();
   }
   function montrerConfig(){
@@ -233,17 +224,14 @@
     autoBox.classList.add('hide');
     configBox.classList.remove('hide');
     baseInput.value = basePointage || '';
-    codeInput.value = codeSalle || '';
   }
 
   document.getElementById('saveConfigBtn').addEventListener('click', function(){
     errBox.style.display = 'none';
     var vb = valideBase(baseInput.value);
     if (!vb.ok) { erreur(vb.msg); baseInput.focus(); return; }
-    var vc = valideCode(codeInput.value);
-    if (!vc.ok) { erreur(vc.msg); codeInput.focus(); return; }
-    basePointage = vb.base; codeSalle = vc.code;
-    store(BASE_KEY, basePointage); store(CODE_KEY, codeSalle);
+    basePointage = vb.base;
+    store(BASE_KEY, basePointage);
     demarrerAuto();
   });
   document.getElementById('reconfigBtn').addEventListener('click', montrerConfig);
@@ -265,13 +253,12 @@
     frame.removeAttribute('src');
     current = '';
     setup.classList.remove('hide');
-    if (codeSalle && basePointage) demarrerAuto(); else montrerConfig();
+    if (basePointage) demarrerAuto(); else montrerConfig();
   });
 
-  // --- Démarrage : lien direct ?u=, paramètres ?code=&base=, sinon mémoire locale.
+  // --- Démarrage : lien direct ?u=, paramètre ?base=, sinon mémoire locale.
   var params = new URLSearchParams(location.search);
   basePointage = read(BASE_KEY);
-  codeSalle = read(CODE_KEY);
 
   var fromParam = params.get('u') || '';
   if (fromParam && params.get('t') && fromParam.indexOf('t=') < 0) {
@@ -284,8 +271,6 @@
     fromParam += (fromParam.indexOf('?') > -1 ? '&' : '?') + 'l=' + params.get('l');
   }
 
-  var pCode = valideCode(params.get('code') || '');
-  if (pCode.ok) { codeSalle = pCode.code; store(CODE_KEY, codeSalle); }
   var pBase = valideBase(params.get('base') || '');
   if (pBase.ok) { basePointage = pBase.base; store(BASE_KEY, basePointage); }
 
@@ -293,11 +278,10 @@
     var v3 = valideLienComplet(fromParam);
     if (v3.ok) { store(BASE_KEY, v3.base); basePointage = v3.base; ouvrir(v3.url); }
     else { pasteInput.value = fromParam; erreur(v3.msg); document.getElementById('pasteDetails').open = true; }
-  } else if (codeSalle && basePointage) {
+  } else if (basePointage) {
     demarrerAuto();
   } else {
     baseInput.value = basePointage || '';
-    codeInput.value = codeSalle || '';
   }
 
   if ('serviceWorker' in navigator) {

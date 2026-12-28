@@ -2,7 +2,7 @@
    Met en cache UNIQUEMENT la page de lancement et ses assets.
    Les liens de séance et la page Apps Script ne sont jamais mis en cache :
    un lien de pointage expire en ~20 secondes. */
-var CACHE_NAME = 'pointage-pwa-v2';
+var CACHE_NAME = 'pointage-pwa-v3';
 var ASSETS = [
   './',
   './index.html',
